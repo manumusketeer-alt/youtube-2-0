@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Watch - MiniTube</title>
+  <style>
+    body{font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin:0; background:#0f0f0f; color:#fff;}
+    header{display:flex; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid #222;}
+    main{max-width:1100px; margin:16px auto; padding:0 16px; display:grid; grid-template-columns: 2fr 1fr; gap:16px;}
+    #player{background:#000; border-radius:12px; overflow:hidden;}
+    .card{background:#181818; border:1px solid #222; border-radius:12px; padding:16px;}
+    .list a{display:block; padding:8px; text-decoration:none; color:#fff;}
+    .list a:hover{background:#222;}
+    @media (max-width: 900px) { main{grid-template-columns:1fr;} }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+</head>
+<body>
+  <header>
+    <h2 style="margin:0;">🎬 MiniTube</h2>
+    <a style="margin-left:auto" href="/">Home</a>
+  </header>
+  <main>
+    <section>
+      <div id="player">
+        <video id="video" controls playsinline style="width:100%; height:auto;"></video>
+      </div>
+      <div class="card">
+        <h3 id="title"></h3>
+        <p id="desc"></p>
+        <div id="meta"></div>
+      </div>
+    </section>
+    <aside class="card">
+      <h4>More videos</h4>
+      <div class="list" id="suggest"></div>
+    </aside>
+  </main>
+  <script type="module">
+    const params = new URLSearchParams(location.search);
+    const id = params.get('id');
+    async function load() {
+      const res = await fetch('/api/videos/' + id);
+      if (!res.ok) { document.body.innerHTML = '<p style="padding:16px">Not found</p>'; return; }
+      const v = await res.json();
+      document.getElementById('title').textContent = v.title;
+      document.getElementById('desc').textContent = v.description || '';
+      document.getElementById('meta').textContent = new Date(v.createdAt).toLocaleString() + ' · ' + v.views + ' views';
+      const video = document.getElementById('video');
+      if (Hls.isSupported()) {
+        const hls = new Hls();
+        hls.loadSource(v.hlsPath);
+        hls.attachMedia(video);
+      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = v.hlsPath;
+      } else {
+        document.getElementById('player').innerHTML = '<p style="padding:16px">Your browser does not support HLS playback.</p>';
+      }
+      // bump views (fire and forget)
+      fetch('/api/videos/' + id + '/view', { method: 'POST' });
+
+      // suggestions
+      const list = await (await fetch('/api/videos')).json();
+      const wrap = document.getElementById('suggest');
+      wrap.innerHTML = list.filter(x => x.id !== id).slice(0, 10).map(x => (
+        '<a href="/video.html?id='+x.id+'">'+x.title+'</a>'
+      )).join('');
+    }
+    load();
+  </script>
+</body>
+</html>
